@@ -15,6 +15,7 @@ from sklearn.ensemble import GradientBoostingClassifier
 
 from sklearn.metrics import (
     accuracy_score,
+    confusion_matrix,
     precision_score,
     recall_score,
     f1_score
@@ -87,7 +88,7 @@ rf_col, gb_col = st.columns(2)
 with rf_col:
     st.subheader("Random Forest")
 
-    rf_estimators = st.slider(
+    rf_estimators = st.number_input(
         "RF - Number of Trees",
         min_value=50,
         max_value=500,
@@ -95,23 +96,28 @@ with rf_col:
         step=50
     )
 
-    rf_depth = st.selectbox(
-        "RF - Max Depth",
-        [None, 5, 10, 15, 20, 30],
-        index=0
+    rf_depth_value = st.number_input(
+        "RF - Max Depth (กรอก 0 หากไม่จำกัด)",
+        min_value=0,
+        max_value=30,
+        value=0,
+        step=1
     )
 
-    rf_min_split = st.slider(
+    rf_depth = None if rf_depth_value == 0 else int(rf_depth_value)
+
+    rf_min_split = st.number_input(
         "RF - Min Samples Split",
         min_value=2,
         max_value=10,
-        value=2
+        value=2,
+        step=1
     )
 
 with gb_col:
     st.subheader("Gradient Boosting")
 
-    gb_estimators = st.slider(
+    gb_estimators = st.number_input(
         "GB - Number of Trees",
         min_value=50,
         max_value=500,
@@ -119,23 +125,30 @@ with gb_col:
         step=50
     )
 
-    gb_learning_rate = st.select_slider(
+    gb_learning_rate = st.number_input(
         "GB - Learning Rate",
-        options=[0.01, 0.05, 0.1, 0.2, 0.3],
-        value=0.1
+        min_value=0.01,
+        max_value=0.3,
+        value=0.1,
+        step=0.01,
+        format="%.2f"
     )
 
-    gb_depth = st.slider(
+    gb_depth = st.number_input(
         "GB - Max Depth",
         min_value=1,
         max_value=10,
-        value=3
+        value=3,
+        step=1
     )
 
-    gb_subsample = st.select_slider(
+    gb_subsample = st.number_input(
         "GB - Subsample",
-        options=[0.5, 0.6, 0.7, 0.8, 0.9, 1.0],
-        value=1.0
+        min_value=0.5,
+        max_value=1.0,
+        value=1.0,
+        step=0.1,
+        format="%.1f"
     )
 
 # 7. ฝึกโมเดลและประเมินผลตามพารามิเตอร์ที่เลือก
@@ -187,12 +200,20 @@ def train_and_evaluate(
             )
         }
 
-    return pd.DataFrame(
+    result_df = pd.DataFrame(
         [
             evaluate_model(y_test, rf_pred),
             evaluate_model(y_test, gb_pred)
         ],
         index=["Random Forest", "Gradient Boosting"]
+    )
+    class_labels = sorted(y_train.unique())
+
+    return (
+        result_df,
+        confusion_matrix(y_test, rf_pred, labels=class_labels),
+        confusion_matrix(y_test, gb_pred, labels=class_labels),
+        class_labels
     )
 
 
@@ -200,7 +221,7 @@ st.header("2. Model Evaluation")
 st.caption("ระบบฝึกโมเดลและแสดงผลอัตโนมัติ โดยใช้พารามิเตอร์ที่เลือกด้านบน")
 
 with st.spinner("กำลังฝึกโมเดล กรุณารอสักครู่..."):
-    result_df = train_and_evaluate(
+    result_df, rf_confusion, gb_confusion, class_labels = train_and_evaluate(
         X_train,
         X_test,
         y_train,
@@ -221,29 +242,41 @@ st.dataframe(
     width="stretch"
 )
 
-# 8. แสดงกราฟเปรียบเทียบ
-st.header("3. Model Comparison")
+# 8. แสดง Confusion Matrix เปรียบเทียบ
+st.header("3. Confusion Matrix Comparison")
 
-chart_data = result_df.T
+matrix_data = [
+    ("Random Forest", rf_confusion),
+    ("Gradient Boosting", gb_confusion)
+]
 
-fig, ax = plt.subplots(figsize=(10, 5))
+fig, axes = plt.subplots(1, 2, figsize=(16, 7))
 
-chart_data.plot(
-    kind="bar",
-    ax=ax
-)
+for ax, (model_name, matrix) in zip(axes, matrix_data):
+    image = ax.imshow(matrix, interpolation="nearest", cmap="Blues")
+    ax.set_title(model_name)
+    ax.set_xlabel("Predicted Class")
+    ax.set_ylabel("Actual Class")
+    ax.set_xticks(range(len(class_labels)))
+    ax.set_xticklabels(class_labels, rotation=45, ha="right")
+    ax.set_yticks(range(len(class_labels)))
+    ax.set_yticklabels(class_labels)
 
-ax.set_title("Random Forest vs Gradient Boosting")
-ax.set_ylabel("Score")
-ax.set_xlabel("Evaluation Metrics")
-ax.set_ylim(0, 1.05)
-ax.legend(title="Classification Models")
-ax.grid(axis="y", alpha=0.3)
+    for row in range(matrix.shape[0]):
+        for col in range(matrix.shape[1]):
+            ax.text(
+                col,
+                row,
+                f"{matrix[row, col]:,}",
+                ha="center",
+                va="center",
+                color="white" if matrix[row, col] > matrix.max() / 2 else "black"
+            )
 
-plt.xticks(rotation=0)
-plt.tight_layout()
+    fig.colorbar(image, ax=ax, fraction=0.046, pad=0.04)
 
-st.pyplot(fig)
+fig.tight_layout()
+st.pyplot(fig, width="stretch")
 plt.close(fig)
 
 # 9. สรุปผลโมเดลที่ดีที่สุด
