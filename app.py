@@ -53,17 +53,30 @@ except Exception as e:
 # 4. แสดงข้อมูลเบื้องต้น
 st.header("1. Dataset Information")
 
+feature_names = [column for column in df.columns if column != "Class"]
+class_names = sorted(df["Class"].dropna().unique())
+
 col1, col2, col3 = st.columns(3)
 
 col1.metric("Total Records", len(df))
-col2.metric("Features", len(df.columns) - 1)
-col3.metric("Classes", df["Class"].nunique())
+col2.metric("Features", len(feature_names))
+col3.metric("Classes", len(class_names))
+
+feature_col, class_col = st.columns(2)
+
+with feature_col:
+    with st.expander(f"Features ทั้ง {len(feature_names)} ตัว"):
+        st.markdown("\n".join(f"- {name}" for name in feature_names))
+
+with class_col:
+    with st.expander(f"Classes ทั้ง {len(class_names)} คลาส"):
+        st.markdown("\n".join(f"- {name}" for name in class_names))
 
 with st.expander("ดูตัวอย่างข้อมูล Dataset"):
     st.dataframe(df.head(10), width="stretch")
 
 # 5. เตรียมข้อมูลสำหรับฝึกโมเดล
-X = df.drop("Class", axis=1)
+X = df[feature_names]
 y = df["Class"]
 
 # แบ่งข้อมูล Train 80% และ Test 20%
