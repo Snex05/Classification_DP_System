@@ -133,72 +133,86 @@ st.divider()
 # 6. กำหนด Parameters ในหน้าหลัก
 st.header("Model Parameters")
 
-rf_col, gb_col = st.columns(2)
+with st.form("model_parameters"):
+    rf_col, gb_col = st.columns(2)
 
-with rf_col:
-    st.subheader("Random Forest")
+    with rf_col:
+        st.subheader("Random Forest")
 
-    rf_estimators = st.number_input(
-        "RF - Number of Trees",
-        min_value=50,
-        max_value=500,
-        value=100,
-        step=50
-    )
+        rf_estimators = st.number_input(
+            "RF - Number of Trees",
+            min_value=50,
+            max_value=500,
+            value=100,
+            step=50
+        )
+        st.caption("จำนวนต้นไม้ที่ใช้ลงคะแนนร่วมกัน | ช่วงที่ปรับได้: 50–500 (เพิ่มครั้งละ 50)")
 
-    rf_depth_value = st.number_input(
-        "RF - Max Depth (กรอก 0 หากไม่จำกัด)",
-        min_value=0,
-        max_value=30,
-        value=0,
-        step=1
-    )
+        rf_depth_value = st.number_input(
+            "RF - Max Depth (กรอก 0 หากไม่จำกัด)",
+            min_value=0,
+            max_value=30,
+            value=0,
+            step=1
+        )
+        st.caption("กำหนดความลึกสูงสุดของต้นไม้แต่ละต้น | ช่วงที่ปรับได้: 0–30 (0 = ไม่จำกัด)")
 
-    rf_depth = None if rf_depth_value == 0 else int(rf_depth_value)
+        rf_depth = None if rf_depth_value == 0 else int(rf_depth_value)
 
-    rf_min_split = st.number_input(
-        "RF - Min Samples Split",
-        min_value=2,
-        max_value=10,
-        value=2,
-        step=1
-    )
+        rf_min_split = st.number_input(
+            "RF - Min Samples Split",
+            min_value=2,
+            max_value=10,
+            value=2,
+            step=1
+        )
+        st.caption("จำนวนตัวอย่างขั้นต่ำที่ต้องมีเพื่อแบ่งโหนดภายในของต้นไม้ | ช่วงที่ปรับได้: 2–10")
 
-with gb_col:
-    st.subheader("Gradient Boosting")
+    with gb_col:
+        st.subheader("Gradient Boosting")
 
-    gb_estimators = st.number_input(
-        "GB - Number of Trees",
-        min_value=50,
-        max_value=500,
-        value=100,
-        step=50
-    )
+        gb_estimators = st.number_input(
+            "GB - Number of Trees",
+            min_value=50,
+            max_value=500,
+            value=100,
+            step=50
+        )
+        st.caption("จำนวนต้นไม้ที่สร้างต่อเนื่องเพื่อปรับปรุงผลการทำนาย | ช่วงที่ปรับได้: 50–500 (เพิ่มครั้งละ 50)")
 
-    gb_learning_rate = st.number_input(
-        "GB - Learning Rate",
-        min_value=0.01,
-        max_value=0.3,
-        value=0.1,
-        step=0.01,
-        format="%.2f"
-    )
+        gb_learning_rate = st.number_input(
+            "GB - Learning Rate",
+            min_value=0.01,
+            max_value=0.3,
+            value=0.1,
+            step=0.01,
+            format="%.2f"
+        )
+        st.caption("ควบคุมขนาดการปรับปรุงผลจากต้นไม้แต่ละรอบ | ช่วงที่ปรับได้: 0.01–0.30 (เพิ่มครั้งละ 0.01)")
 
-    gb_depth = st.number_input(
-        "GB - Max Depth",
-        min_value=1,
-        max_value=10,
-        value=3,
-        step=1
-    )
+        gb_depth = st.number_input(
+            "GB - Max Depth",
+            min_value=1,
+            max_value=10,
+            value=3,
+            step=1
+        )
+        st.caption("กำหนดความลึกสูงสุดของต้นไม้แต่ละต้น | ช่วงที่ปรับได้: 1–10")
 
-    gb_subsample = st.number_input(
-        "GB - Subsample",
-        min_value=0.5,
-        max_value=1.0,
-        value=1.0,
-        step=0.1,
-        format="%.1f"
+        gb_subsample = st.number_input(
+            "GB - Subsample",
+            min_value=0.5,
+            max_value=1.0,
+            value=1.0,
+            step=0.1,
+            format="%.1f"
+        )
+        st.caption("สัดส่วนข้อมูลที่สุ่มใช้ฝึกต้นไม้แต่ละรอบ | ช่วงที่ปรับได้: 0.5–1.0 (เพิ่มครั้งละ 0.1)")
+
+    submitted = st.form_submit_button(
+        "🚀 Train Models & Compare",
+        type="primary",
+        width="stretch"
     )
 
 # 7. ฝึกโมเดลและประเมินผลตามพารามิเตอร์ที่เลือก
@@ -268,85 +282,88 @@ def train_and_evaluate(
 
 
 st.header("2. Model Evaluation")
-st.caption("ระบบฝึกโมเดลและแสดงผลอัตโนมัติ โดยใช้พารามิเตอร์ที่เลือกด้านบน")
+if submitted:
+    with st.spinner("กำลังฝึกโมเดล กรุณารอสักครู่..."):
+        st.session_state["training_result"] = train_and_evaluate(
+            X_train,
+            X_test,
+            y_train,
+            y_test,
+            rf_estimators,
+            rf_depth,
+            rf_min_split,
+            gb_estimators,
+            gb_learning_rate,
+            gb_depth,
+            gb_subsample
+        )
 
-with st.spinner("กำลังฝึกโมเดล กรุณารอสักครู่..."):
-    result_df, rf_confusion, gb_confusion, class_labels = train_and_evaluate(
-        X_train,
-        X_test,
-        y_train,
-        y_test,
-        rf_estimators,
-        rf_depth,
-        rf_min_split,
-        gb_estimators,
-        gb_learning_rate,
-        gb_depth,
-        gb_subsample
+if "training_result" in st.session_state:
+    result_df, rf_confusion, gb_confusion, class_labels = st.session_state["training_result"]
+
+    st.success("ฝึกโมเดลเสร็จเรียบร้อย!")
+    st.dataframe(
+        result_df.style.format("{:.4f}"),
+        width="stretch"
     )
 
-st.success("ฝึกโมเดลเสร็จเรียบร้อย!")
+    # 8. แสดง Confusion Matrix เปรียบเทียบ
+    st.header("3. Confusion Matrix Comparison")
 
-st.dataframe(
-    result_df.style.format("{:.4f}"),
-    width="stretch"
-)
+    matrix_data = [
+        ("Random Forest", rf_confusion),
+        ("Gradient Boosting", gb_confusion)
+    ]
 
-# 8. แสดง Confusion Matrix เปรียบเทียบ
-st.header("3. Confusion Matrix Comparison")
+    fig, axes = plt.subplots(1, 2, figsize=(16, 7))
 
-matrix_data = [
-    ("Random Forest", rf_confusion),
-    ("Gradient Boosting", gb_confusion)
-]
+    for ax, (model_name, matrix) in zip(axes, matrix_data):
+        image = ax.imshow(matrix, interpolation="nearest", cmap="Blues")
+        ax.set_title(model_name)
+        ax.set_xlabel("Predicted Class")
+        ax.set_ylabel("Actual Class")
+        ax.set_xticks(range(len(class_labels)))
+        ax.set_xticklabels(class_labels, rotation=45, ha="right")
+        ax.set_yticks(range(len(class_labels)))
+        ax.set_yticklabels(class_labels)
 
-fig, axes = plt.subplots(1, 2, figsize=(16, 7))
+        for row in range(matrix.shape[0]):
+            for col in range(matrix.shape[1]):
+                ax.text(
+                    col,
+                    row,
+                    f"{matrix[row, col]:,}",
+                    ha="center",
+                    va="center",
+                    color="white" if matrix[row, col] > matrix.max() / 2 else "black"
+                )
 
-for ax, (model_name, matrix) in zip(axes, matrix_data):
-    image = ax.imshow(matrix, interpolation="nearest", cmap="Blues")
-    ax.set_title(model_name)
-    ax.set_xlabel("Predicted Class")
-    ax.set_ylabel("Actual Class")
-    ax.set_xticks(range(len(class_labels)))
-    ax.set_xticklabels(class_labels, rotation=45, ha="right")
-    ax.set_yticks(range(len(class_labels)))
-    ax.set_yticklabels(class_labels)
+        fig.colorbar(image, ax=ax, fraction=0.046, pad=0.04)
 
-    for row in range(matrix.shape[0]):
-        for col in range(matrix.shape[1]):
-            ax.text(
-                col,
-                row,
-                f"{matrix[row, col]:,}",
-                ha="center",
-                va="center",
-                color="white" if matrix[row, col] > matrix.max() / 2 else "black"
-            )
+    fig.tight_layout()
+    st.pyplot(fig, width="stretch")
+    plt.close(fig)
 
-    fig.colorbar(image, ax=ax, fraction=0.046, pad=0.04)
+    # 9. สรุปผลโมเดลที่ดีที่สุด
+    st.header("4. Conclusion")
 
-fig.tight_layout()
-st.pyplot(fig, width="stretch")
-plt.close(fig)
+    best_model = result_df["F-measure (F1-score)"].idxmax()
 
-# 9. สรุปผลโมเดลที่ดีที่สุด
-st.header("4. Conclusion")
+    st.info(
+        f"โมเดลที่มีค่า F-measure สูงที่สุดคือ: {best_model}"
+    )
 
-best_model = result_df["F-measure (F1-score)"].idxmax()
+    # 10. ดาวน์โหลดผลการเปรียบเทียบ
+    csv = result_df.to_csv().encode("utf-8-sig")
 
-st.info(
-    f"โมเดลที่มีค่า F-measure สูงที่สุดคือ: {best_model}"
-)
-
-# 10. ดาวน์โหลดผลการเปรียบเทียบ
-csv = result_df.to_csv().encode("utf-8-sig")
-
-st.download_button(
-    label="Download Comparison Results",
-    data=csv,
-    file_name="model_comparison.csv",
-    mime="text/csv"
-)
+    st.download_button(
+        label="Download Comparison Results",
+        data=csv,
+        file_name="model_comparison.csv",
+        mime="text/csv"
+    )
+else:
+    st.info("กรอกพารามิเตอร์ที่ต้องการ แล้วกดปุ่ม Train Models & Compare เพื่อเริ่มฝึกโมเดล")
 
 st.divider()
 
