@@ -5,6 +5,9 @@
 # ==========================================
 
 # 1. Import Libraries
+from hashlib import sha256
+from io import BytesIO
+
 import streamlit as st
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -12,6 +15,10 @@ import matplotlib.pyplot as plt
 from sklearn.model_selection import train_test_split
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.ensemble import GradientBoostingClassifier
+from sklearn.compose import ColumnTransformer
+from sklearn.impute import SimpleImputer
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import OneHotEncoder
 
 from sklearn.metrics import (
     accuracy_score,
@@ -28,33 +35,116 @@ st.set_page_config(
     layout="wide"
 )
 
-st.title("🌱 Dry Bean Classification System")
+st.title("🌱 Classification System")
 st.write(
-    "ระบบเปรียบเทียบประสิทธิภาพการจำแนกประเภทเมล็ดถั่ว "
-    "ด้วย Random Forest และ Gradient Boosting"
+    "ระบบเปรียบเทียบ Random Forest และ Gradient Boosting "
+    "สำหรับจำแนกประเภทข้อมูลจาก Dataset"
 )
 
 st.divider()
 
-# 3. โหลด Dataset
+# 3. เลือกและโหลด Dataset
 @st.cache_data
-def load_data():
-    data = pd.read_excel("Dry_Bean_Dataset.xlsx")
-    return data
+def load_sample_data():
+    return pd.read_excel("Dry_Bean_Dataset.xlsx")
 
-try:
-    df = load_data()
-    st.success("โหลด Dataset สำเร็จ!")
 
-except Exception as e:
-    st.error(f"ไม่สามารถโหลด Dataset ได้: {e}")
+@st.cache_data
+def load_uploaded_data(file_bytes, file_name):
+    if file_name.lower().endswith(".csv"):
+        return pd.read_csv(BytesIO(file_bytes))
+    return pd.read_excel(BytesIO(file_bytes))
+
+
+dataset_source = st.radio(
+    "เลือก Dataset ที่ต้องการใช้",
+    ["Dataset ตัวอย่าง: Dry Bean", "อัปโหลด Dataset ของฉัน"],
+    horizontal=True
+)
+
+if dataset_source == "Dataset ตัวอย่าง: Dry Bean":
+    try:
+        df = load_sample_data()
+    except (OSError, ValueError) as exc:
+        st.error(f"ไม่สามารถโหลด Dataset ตัวอย่างได้: {exc}")
+        st.stop()
+else:
+    uploaded_file = st.file_uploader(
+        "อัปโหลดไฟล์ Dataset (CSV หรือ Excel .xlsx)",
+        type=["csv", "xlsx"]
+    )
+    st.caption(
+        "ไฟล์ต้องมีคอลัมน์คำตอบ (Class) และอย่างน้อย 1 Feature "
+        "รองรับ Feature แบบตัวเลข/ข้อความและเติมค่าที่ขาดให้โดยอัตโนมัติ"
+    )
+    if uploaded_file is None:
+        st.info("อัปโหลดไฟล์ CSV หรือ XLSX เพื่อเริ่มใช้งาน Dataset ของคุณ")
+        st.stop()
+
+    try:
+        df = load_uploaded_data(uploaded_file.getvalue(), uploaded_file.name)
+    except (
+        OSError,
+        ValueError,
+        UnicodeDecodeError,
+        pd.errors.EmptyDataError,
+        pd.errors.ParserError
+    ) as exc:
+        st.error(f"อ่านไฟล์ Dataset ไม่สำเร็จ: {exc}")
+        st.stop()
+
+if df.empty:
+    st.error("Dataset ไม่มีข้อมูล")
+    st.stop()
+
+if len(df.columns) < 2:
+    st.error("Dataset ต้องมีอย่างน้อย 1 คอลัมน์ Feature และ 1 คอลัมน์ Class")
+    st.stop()
+
+st.success(f"โหลด Dataset สำเร็จ: {len(df):,} แถว, {len(df.columns)} คอลัมน์")
+
+target_default = "Class" if "Class" in df.columns else df.columns[-1]
+target_options = df.columns.tolist()
+target_column = st.selectbox(
+    "เลือกคอลัมน์เป้าหมาย (Class) ที่ต้องการให้โมเดลทำนาย",
+    options=target_options,
+    index=target_options.index(target_default)
+)
+
+missing_target_count = int(df[target_column].isna().sum())
+if missing_target_count:
+    st.warning(
+        f"มี {missing_target_count:,} แถวที่ไม่มีค่าในคอลัมน์เป้าหมาย "
+        "ระบบจะไม่นำแถวดังกล่าวไปฝึกหรือประเมินโมเดล"
+    )
+    df = df.dropna(subset=[target_column]).copy()
+
+if df.empty:
+    st.error("ไม่พบแถวข้อมูลที่มีค่าในคอลัมน์เป้าหมาย")
     st.stop()
 
 # 4. แสดงข้อมูลเบื้องต้น
 st.header("1. Dataset Information")
 
-feature_names = [column for column in df.columns if column != "Class"]
-class_names = sorted(df["Class"].dropna().unique())
+feature_names = [column for column in df.columns if column != target_column]
+empty_features = [name for name in feature_names if df[name].isna().all()]
+if empty_features:
+    st.warning(
+        "ไม่นำ Feature ที่ไม่มีข้อมูลเลยไปฝึกโมเดล: "
+        + ", ".join(str(name) for name in empty_features)
+    )
+    feature_names = [name for name in feature_names if name not in empty_features]
+
+if not feature_names:
+    st.error("Dataset ต้องมี Feature ที่มีข้อมูลอย่างน้อย 1 คอลัมน์")
+    st.stop()
+
+y = df[target_column].astype(str)
+class_names = sorted(y.unique())
+if len(class_names) < 2:
+    st.error("คอลัมน์เป้าหมายต้องมีอย่างน้อย 2 คลาสสำหรับการจำแนกประเภท")
+    st.stop()
+
 feature_translations = {
     "Area": "พื้นที่เมล็ด",
     "Perimeter": "เส้นรอบรูปเมล็ด",
@@ -82,6 +172,10 @@ class_translations = {
     "SEKER": "เซเกอร์",
     "SIRA": "ซีรา"
 }
+dataset_fingerprint = sha256(
+    pd.util.hash_pandas_object(df, index=True).astype("uint64").to_numpy().tobytes()
+).hexdigest()
+dataset_id = f"{dataset_source}:{target_column}:{dataset_fingerprint}"
 
 col1, col2, col3 = st.columns(3)
 
@@ -93,37 +187,60 @@ feature_col, class_col = st.columns(2)
 
 with feature_col:
     with st.expander(f"Features ทั้ง {len(feature_names)} ตัว"):
-        st.markdown(
-            "\n".join(
-                f"- **{name}** — {feature_translations[name]}"
-                for name in feature_names
-            )
+        st.caption("แก้หรือกรอกคำแปลภาษาไทยในคอลัมน์ที่สองได้")
+        st.data_editor(
+            pd.DataFrame({
+                "Feature": feature_names,
+                "คำแปลภาษาไทย": [
+                    feature_translations.get(str(name), "")
+                    for name in feature_names
+                ]
+            }),
+            disabled=["Feature"],
+            hide_index=True,
+            width="stretch",
+            key=f"feature_translations_{dataset_id}"
         )
 
 with class_col:
-    with st.expander(f"Classes ทั้ง {len(class_names)} คลาส (ชื่อสายพันธุ์ถอดเสียงไทย)"):
-        st.markdown(
-            "\n".join(
-                f"- **{name}** — {class_translations[name]}"
-                for name in class_names
-            )
+    with st.expander(f"Classes ทั้ง {len(class_names)} คลาส"):
+        st.caption("แก้หรือกรอกคำแปล/คำอ่านภาษาไทยในคอลัมน์ที่สองได้")
+        st.data_editor(
+            pd.DataFrame({
+                "Class": class_names,
+                "คำแปลภาษาไทย": [
+                    class_translations.get(str(name), "")
+                    for name in class_names
+                ]
+            }),
+            disabled=["Class"],
+            hide_index=True,
+            width="stretch",
+            key=f"class_translations_{dataset_id}"
         )
 
 with st.expander("ดูตัวอย่างข้อมูล Dataset"):
     st.dataframe(df.head(10), width="stretch")
 
 # 5. เตรียมข้อมูลสำหรับฝึกโมเดล
-X = df[feature_names]
-y = df["Class"]
+X = df[feature_names].copy()
+for feature in X.select_dtypes(exclude="number").columns:
+    X[feature] = X[feature].astype(object)
 
-# แบ่งข้อมูล Train 80% และ Test 20%
-X_train, X_test, y_train, y_test = train_test_split(
-    X,
-    y,
-    test_size=0.2,
-    random_state=42,
-    stratify=y
-)
+try:
+    X_train, X_test, y_train, y_test = train_test_split(
+        X,
+        y,
+        test_size=0.2,
+        random_state=42,
+        stratify=y
+    )
+except ValueError as exc:
+    st.error(
+        "ไม่สามารถแบ่งข้อมูลแบบ Stratified Train/Test ได้ "
+        f"กรุณาตรวจสอบจำนวนตัวอย่างในแต่ละ Class: {exc}"
+    )
+    st.stop()
 
 st.write("Training Data:", len(X_train), "records")
 st.write("Testing Data:", len(X_test), "records")
@@ -230,23 +347,54 @@ def train_and_evaluate(
     gb_depth,
     gb_subsample
 ):
-    rf_model = RandomForestClassifier(
+    numeric_features = X_train.select_dtypes(include="number").columns.tolist()
+    categorical_features = [
+        column for column in X_train.columns if column not in numeric_features
+    ]
+
+    def create_pipeline(classifier):
+        transformers = []
+
+        if numeric_features:
+            transformers.append((
+                "numeric",
+                SimpleImputer(strategy="median"),
+                numeric_features
+            ))
+
+        if categorical_features:
+            categorical_pipeline = Pipeline([
+                ("imputer", SimpleImputer(strategy="most_frequent")),
+                ("encoder", OneHotEncoder(handle_unknown="ignore"))
+            ])
+            transformers.append((
+                "categorical",
+                categorical_pipeline,
+                categorical_features
+            ))
+
+        return Pipeline([
+            ("preprocessor", ColumnTransformer(transformers)),
+            ("classifier", classifier)
+        ])
+
+    rf_model = create_pipeline(RandomForestClassifier(
         n_estimators=rf_estimators,
         max_depth=rf_depth,
         min_samples_split=rf_min_split,
         random_state=42,
         n_jobs=-1
-    )
+    ))
     rf_model.fit(X_train, y_train)
     rf_pred = rf_model.predict(X_test)
 
-    gb_model = GradientBoostingClassifier(
+    gb_model = create_pipeline(GradientBoostingClassifier(
         n_estimators=gb_estimators,
         learning_rate=gb_learning_rate,
         max_depth=gb_depth,
         subsample=gb_subsample,
         random_state=42
-    )
+    ))
     gb_model.fit(X_train, y_train)
     gb_pred = gb_model.predict(X_test)
 
@@ -297,8 +445,12 @@ if submitted:
             gb_depth,
             gb_subsample
         )
+    st.session_state["training_dataset_id"] = dataset_id
 
-if "training_result" in st.session_state:
+if (
+    "training_result" in st.session_state
+    and st.session_state.get("training_dataset_id") == dataset_id
+):
     result_df, rf_confusion, gb_confusion, class_labels = st.session_state["training_result"]
 
     st.success("ฝึกโมเดลเสร็จเรียบร้อย!")
@@ -363,7 +515,10 @@ if "training_result" in st.session_state:
         mime="text/csv"
     )
 else:
-    st.info("กรอกพารามิเตอร์ที่ต้องการ แล้วกดปุ่ม Train Models & Compare เพื่อเริ่มฝึกโมเดล")
+    st.info(
+        "กรอกพารามิเตอร์ที่ต้องการ แล้วกดปุ่ม Train Models & Compare "
+        "เพื่อเริ่มฝึกโมเดลสำหรับ Dataset ที่เลือก"
+    )
 
 st.divider()
 
