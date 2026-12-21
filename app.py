@@ -55,6 +55,33 @@ st.header("1. Dataset Information")
 
 feature_names = [column for column in df.columns if column != "Class"]
 class_names = sorted(df["Class"].dropna().unique())
+feature_translations = {
+    "Area": "พื้นที่เมล็ด",
+    "Perimeter": "เส้นรอบรูปเมล็ด",
+    "MajorAxisLength": "ความยาวแกนหลัก",
+    "MinorAxisLength": "ความยาวแกนรอง",
+    "AspectRation": "อัตราส่วนแกนหลักต่อแกนรอง",
+    "Eccentricity": "ความรีของเมล็ด",
+    "ConvexArea": "พื้นที่ของรูปนูนที่ครอบเมล็ด",
+    "EquivDiameter": "เส้นผ่านศูนย์กลางเทียบเท่า",
+    "Extent": "สัดส่วนพื้นที่เมล็ดภายในกรอบสี่เหลี่ยม",
+    "Solidity": "สัดส่วนพื้นที่เมล็ดเทียบกับพื้นที่รูปนูน",
+    "roundness": "ความกลม",
+    "Compactness": "ความกะทัดรัด",
+    "ShapeFactor1": "ตัวประกอบรูปร่าง 1",
+    "ShapeFactor2": "ตัวประกอบรูปร่าง 2",
+    "ShapeFactor3": "ตัวประกอบรูปร่าง 3",
+    "ShapeFactor4": "ตัวประกอบรูปร่าง 4"
+}
+class_translations = {
+    "BARBUNYA": "บาร์บุนยา",
+    "BOMBAY": "บอมเบย์",
+    "CALI": "คาลี",
+    "DERMASON": "เดอร์มาซอน",
+    "HOROZ": "โฮรอซ",
+    "SEKER": "เซเกอร์",
+    "SIRA": "ซีรา"
+}
 
 col1, col2, col3 = st.columns(3)
 
@@ -66,11 +93,21 @@ feature_col, class_col = st.columns(2)
 
 with feature_col:
     with st.expander(f"Features ทั้ง {len(feature_names)} ตัว"):
-        st.markdown("\n".join(f"- {name}" for name in feature_names))
+        st.markdown(
+            "\n".join(
+                f"- **{name}** — {feature_translations[name]}"
+                for name in feature_names
+            )
+        )
 
 with class_col:
-    with st.expander(f"Classes ทั้ง {len(class_names)} คลาส"):
-        st.markdown("\n".join(f"- {name}" for name in class_names))
+    with st.expander(f"Classes ทั้ง {len(class_names)} คลาส (ชื่อสายพันธุ์ถอดเสียงไทย)"):
+        st.markdown(
+            "\n".join(
+                f"- **{name}** — {class_translations[name]}"
+                for name in class_names
+            )
+        )
 
 with st.expander("ดูตัวอย่างข้อมูล Dataset"):
     st.dataframe(df.head(10), width="stretch")
