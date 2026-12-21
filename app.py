@@ -285,6 +285,22 @@ with st.form("model_parameters"):
         )
         st.caption("จำนวนตัวอย่างขั้นต่ำที่ต้องมีเพื่อแบ่งโหนดภายในของต้นไม้ | ช่วงที่ปรับได้: 2–10")
 
+        rf_min_leaf = st.number_input(
+            "RF - Min Samples Leaf",
+            min_value=1,
+            max_value=50,
+            value=1,
+            step=1
+        )
+        st.caption("จำนวนข้อมูลขั้นต่ำที่ต้องอยู่ใน Leaf (โหนดปลายทาง) | ช่วงที่ปรับได้: 1–50")
+
+        rf_bootstrap = st.selectbox(
+            "RF - Bootstrap",
+            options=[True, False],
+            format_func=lambda value: "True - ใช้การสุ่มตัวอย่างแบบ Bootstrap" if value else "False - ไม่ใช้การสุ่มตัวอย่างแบบ Bootstrap"
+        )
+        st.caption("กำหนดว่าจะสุ่มข้อมูลด้วยการคืนกลับเพื่อสร้างต้นไม้แต่ละต้นหรือไม่")
+
     with gb_col:
         st.subheader("Gradient Boosting")
 
@@ -342,6 +358,8 @@ def train_and_evaluate(
     rf_estimators,
     rf_depth,
     rf_min_split,
+    rf_min_leaf,
+    rf_bootstrap,
     gb_estimators,
     gb_learning_rate,
     gb_depth,
@@ -382,6 +400,8 @@ def train_and_evaluate(
         n_estimators=rf_estimators,
         max_depth=rf_depth,
         min_samples_split=rf_min_split,
+        min_samples_leaf=rf_min_leaf,
+        bootstrap=rf_bootstrap,
         random_state=42,
         n_jobs=-1
     ))
@@ -440,6 +460,8 @@ if submitted:
             rf_estimators,
             rf_depth,
             rf_min_split,
+            rf_min_leaf,
+            rf_bootstrap,
             gb_estimators,
             gb_learning_rate,
             gb_depth,
